@@ -5,9 +5,9 @@ import {
   LevelActionIcon,
   MapActionIcon,
   MenuIcon,
-  PinIcon,
 } from "./components/Icons.jsx";
 import { CompassView, LevelView, MapView } from "./components/InstrumentViews.jsx";
+import StartScreen from "./components/StartScreen.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import SensorTable from "./components/SensorTable.jsx";
 import ColorSection from "./components/ColorSection.jsx";
@@ -19,11 +19,13 @@ import {
   requestMicrophonePermission,
 } from "./lib/sound-recorder.js";
 import { isCameraSupported, requestCameraPermission } from "./lib/camera.js";
+import { loadSelection, saveSelection } from "./lib/sensor-selection.js";
 import {
   buildFilterParamsForNoiseReduction,
   buildNoiseReductionSettings,
   getFieldState,
   getHeadingSource,
+  getPermissionTone,
   getNoiseProfile,
   getProcessingIntervalMs,
   initialReadingFor,
@@ -43,6 +45,9 @@ const DEFAULT_PROCESSING_MODE = "native";
 export default function App() {
   const [started, setStarted] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [selectedSensors, setSelectedSensors] = useState(loadSelection);
+  const [pendingSensor, setPendingSensor] = useState(null);
+  const [cameraSession, setCameraSession] = useState(0);
   const [filterParams, setFilterParams] = useState(DEFAULT_PARAMS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeInstrument, setActiveInstrument] = useState(null);
@@ -71,7 +76,7 @@ export default function App() {
 
   const activeInstrumentRef = useRef(null);
   const watchIdRef = useRef(null);
-  const listenersRef = useRef([]);
+  const listenersRef = useRef({ motion: [], orientation: [] });
   const motionListeningRef = useRef(false);
   const orientationListeningRef = useRef(false);
   const wakeLockRef = useRef(null);
@@ -96,6 +101,23 @@ export default function App() {
   );
 
   useEffect(() => () => recorderRef.current.stop(), []);
+
+  useEffect(() => saveSelection(selectedSensors), [selectedSensors]);
+
+  // The browser drops the wake lock whenever the page is hidden.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        wakeLockDesiredRef.current &&
+        !wakeLockRef.current
+      ) {
+        requestWakeLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   useEffect(() => {
     activeInstrumentRef.current = activeInstrument;
@@ -213,11 +235,16 @@ export default function App() {
     }));
   }
 
-  function listen(target, eventName, handler, options) {
-    target.addEventListener(eventName, handler, options);
-    listenersRef.current.push(() => {
-      target.removeEventListener(eventName, handler, options);
+  function listen(sensor, eventName, handler) {
+    window.addEventListener(eventName, handler);
+    listenersRef.current[sensor].push(() => {
+      window.removeEventListener(eventName, handler);
     });
+  }
+
+  function stopListening(sensor) {
+    listenersRef.current[sensor].forEach((remove) => remove());
+    listenersRef.current[sensor] = [];
   }
 
   function shouldUpdateDisplay(key, now) {
@@ -364,14 +391,6 @@ export default function App() {
     });
   }
 
-  function toggleWakeLock() {
-    if (wakeLockRef.current || wakeLock.active) {
-      releaseWakeLock();
-    } else {
-      requestWakeLock();
-    }
-  }
-
   async function startMotion() {
     if (!("DeviceMotionEvent" in window)) {
       setPermission("motion", "unsupported");
@@ -383,7 +402,7 @@ export default function App() {
     if (permission !== "granted" && permission !== "not-required") return;
     if (motionListeningRef.current) return;
 
-    listen(window, "devicemotion", (event) => {
+    listen("motion", "devicemotion", (event) => {
       displayRef.current.eventCounts.motion += 1;
       const now = performance.now();
       const raw = motionRawFromEvent(event);
@@ -475,8 +494,8 @@ export default function App() {
       }));
     };
 
-    listen(window, "deviceorientation", handleOrientation);
-    listen(window, "deviceorientationabsolute", handleOrientation);
+    listen("orientation", "deviceorientation", handleOrientation);
+    listen("orientation", "deviceorientationabsolute", handleOrientation);
     orientationListeningRef.current = true;
   }
 
@@ -599,71 +618,99 @@ export default function App() {
     startLocation();
   }
 
-  async function enableSensors() {
-    setIsStarting(true);
-    setStatus("Requesting access");
-    setErrors([]);
-    smootherRef.current.reset();
-    displayRef.current.motion = 0;
-    displayRef.current.orientation = 0;
-    displayRef.current.eventCounts.motion = 0;
-    displayRef.current.eventCounts.orientation = 0;
-
-    listenersRef.current.forEach((remove) => remove());
-    listenersRef.current = [];
+  function stopMotion() {
+    stopListening("motion");
     motionListeningRef.current = false;
+  }
+
+  function stopOrientation() {
+    stopListening("orientation");
     orientationListeningRef.current = false;
-    if (watchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
+  }
+
+  function stopLocation() {
+    if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+    watchIdRef.current = null;
+  }
+
+  // Microphone and camera are only released here: they run while recording or
+  // measuring, and `enable` just asks for permission ahead of time.
+  const sensors = {
+    motion: { enable: enableMotionOnly, disable: stopMotion, reading: "motion" },
+    orientation: {
+      enable: enableOrientationOnly,
+      disable: stopOrientation,
+      reading: "orientation",
+    },
+    geolocation: { enable: enableLocationOnly, disable: stopLocation, reading: "location" },
+    microphone: { enable: enableMicrophoneOnly, disable: stopSound },
+    camera: {
+      enable: () => withCamera(requestCameraPermission),
+      // A new key remounts the color section, which closes the camera.
+      disable: () => setCameraSession((session) => session + 1),
+    },
+    wakeLock: { enable: requestWakeLock, disable: releaseWakeLock },
+  };
+  const sensorStates = { ...reading.permissions, wakeLock: wakeLock.status };
+
+  async function enableSensor(key) {
+    setSelectedSensors((current) => [...current.filter((item) => item !== key), key]);
+    setPendingSensor(key);
+    await sensors[key].enable();
+    setPendingSensor(null);
+  }
+
+  function disableSensor(key) {
+    setSelectedSensors((current) => current.filter((item) => item !== key));
+    sensors[key].disable();
+    if (key !== "wakeLock") setPermission(key, "idle");
+    const field = sensors[key].reading;
+    if (field) {
+      const empty = initialReadingFor(filterParams, noiseReduction)[field];
+      setReading((current) => ({ ...current, [field]: empty }));
     }
+  }
 
-    await requestWakeLock();
+  /** Settings: on means granted and running right now. */
+  function toggleSensor(key) {
+    if (getPermissionTone(sensorStates[key]) === "good") disableSensor(key);
+    else enableSensor(key);
+  }
 
-    try {
-      await startMotion();
-    } catch (error) {
-      setPermission("motion", "error");
-      addError(`Motion: ${error.message}`);
-    }
+  /** Start screen: a sensor remembered from last time counts as on. */
+  function toggleSelection(key) {
+    const isOn = selectedSensors.includes(key) && getPermissionTone(sensorStates[key]) !== "bad";
+    if (isOn) disableSensor(key);
+    else enableSensor(key);
+  }
 
-    try {
-      await startOrientation();
-    } catch (error) {
-      setPermission("orientation", "error");
-      addError(`Orientation: ${error.message}`);
-    }
-
-    startLocation();
-    listen(document, "visibilitychange", () => {
-      if (
-        document.visibilityState === "visible" &&
-        wakeLockDesiredRef.current &&
-        !wakeLockRef.current
-      ) {
-        requestWakeLock();
-      }
-    });
-    setStatus("Listening");
+  /**
+   * Open the app. Sensors remembered from last time still have to be started,
+   * and iOS only allows that from a tap. Microphone and camera ask when used.
+   */
+  async function openApp() {
+    setIsStarting(true);
+    const isWaiting = (key) =>
+      selectedSensors.includes(key) && getPermissionTone(sensorStates[key]) !== "good";
+    if (isWaiting("motion")) await enableMotionOnly();
+    if (isWaiting("orientation")) await enableOrientationOnly();
+    if (isWaiting("geolocation")) enableLocationOnly();
+    if (isWaiting("wakeLock")) await requestWakeLock();
+    setStatus(selectedSensors.length > 0 ? "Listening" : "No sensors enabled");
     setStarted(true);
     setIsStarting(false);
   }
 
   if (!started) {
     return (
-      <main className="app permission-app">
-        <section className="permission-screen">
-          <button
-            className="permission-button"
-            type="button"
-            onClick={enableSensors}
-            disabled={isStarting}
-            aria-label="Enable sensor, location, and wake lock access"
-          >
-            <PinIcon />
-          </button>
-        </section>
-      </main>
+      <StartScreen
+        selected={selectedSensors}
+        states={sensorStates}
+        pending={pendingSensor}
+        isStarting={isStarting}
+        onToggle={toggleSelection}
+        onOpen={openApp}
+      />
     );
   }
 
@@ -736,13 +783,13 @@ export default function App() {
         onDisplayFpsChange={updateDisplayFps}
         onDisplayDigitsChange={updateDisplayDigits}
         onProcessingModeChange={updateProcessingMode}
-        onEnableMotion={enableMotionOnly}
-        onEnableOrientation={enableOrientationOnly}
-        onEnableLocation={enableLocationOnly}
-        onEnableMicrophone={enableMicrophoneOnly}
-        onEnableCamera={() => withCamera(requestCameraPermission)}
+        onEnableMotion={() => toggleSensor("motion")}
+        onEnableOrientation={() => toggleSensor("orientation")}
+        onEnableLocation={() => toggleSensor("geolocation")}
+        onEnableMicrophone={() => toggleSensor("microphone")}
+        onEnableCamera={() => toggleSensor("camera")}
         onRawMicrophoneChange={setRawMicrophone}
-        onToggleWakeLock={toggleWakeLock}
+        onToggleWakeLock={() => toggleSensor("wakeLock")}
         onClose={() => setSettingsOpen(false)}
       />
 
@@ -824,6 +871,7 @@ export default function App() {
           onOpen={() => setActiveInstrument("sound")}
         />
         <ColorSection
+          key={cameraSession}
           captured={capturedColor}
           onCapture={setCapturedColor}
           withCamera={withCamera}

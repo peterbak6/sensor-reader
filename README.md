@@ -19,7 +19,7 @@ Production build:
 npm run build
 ```
 
-Sensor access requires a secure context. Use `localhost`, HTTPS, or a hosted URL such as Cloudflare Pages. On iPhone, Motion/Orientation permissions must be requested from a direct user tap; the app provides both the main start button and per-sensor enable buttons in Settings.
+Sensor access requires a secure context. Use `localhost`, HTTPS, or a hosted URL such as Cloudflare Pages. On iPhone, Motion/Orientation permissions must be requested from a direct user tap; the start screen has one button per sensor around the center button that opens the app, and Settings can turn each sensor on and off later. The choice is remembered in the browser; microphone and camera only run while recording or measuring.
 
 ## 2. Sensors
 
