@@ -407,7 +407,17 @@ export default function App() {
     if (permission !== "granted" && permission !== "not-required") return;
     if (orientationListeningRef.current) return;
 
+    // Android fires both event types with different alpha references. Use the
+    // north-based one once it delivers, so the two never mix in one filter.
+    let hasAbsolute = false;
     const handleOrientation = (event) => {
+      if (event.type === "deviceorientationabsolute") {
+        if (event.alpha == null) return;
+        hasAbsolute = true;
+      } else if (hasAbsolute) {
+        return;
+      }
+
       displayRef.current.eventCounts.orientation += 1;
       const now = performance.now();
       const raw = orientationRawFromEvent(event);

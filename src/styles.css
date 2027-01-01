@@ -622,7 +622,7 @@ button {
 
 .compass-widget {
   position: relative;
-  width: min(72vw, 320px);
+  width: 290px; /* ticks and labels are placed in px for this size */
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -670,7 +670,7 @@ button {
   width: 36px;
   height: 24px;
   color: rgba(255, 255, 255, 0.86);
-  font-size: 18px;
+  font-size: 15px;
   line-height: 24px;
   text-align: center;
 }
@@ -682,19 +682,19 @@ button {
 }
 
 .cardinal.north {
-  transform: translateY(-84px);
+  transform: translateY(-80px);
 }
 
 .cardinal.east {
-  transform: translateX(84px);
+  transform: rotate(90deg) translateY(-80px);
 }
 
 .cardinal.south {
-  transform: translateY(84px);
+  transform: rotate(180deg) translateY(-80px);
 }
 
 .cardinal.west {
-  transform: translateX(-84px);
+  transform: rotate(270deg) translateY(-80px);
 }
 
 .compass-pointer {

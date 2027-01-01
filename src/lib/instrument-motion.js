@@ -40,6 +40,24 @@ export function shortestDegreeDelta(from, to) {
   return delta > 180 ? delta - 360 : delta;
 }
 
+/** "Up" in device axes: x right, y towards the top edge, z out of the screen. */
+function upDirection(beta, gamma) {
+  const b = beta * RAD;
+  const g = gamma * RAD;
+  return {
+    x: -Math.cos(b) * Math.sin(g),
+    y: Math.sin(b),
+    z: Math.cos(b) * Math.cos(g),
+  };
+}
+
+/** True angle between the phone and flat, 0-180 degrees; null without a reading. */
+export function tiltDegrees(beta, gamma) {
+  if (!isNumber(beta) || !isNumber(gamma)) return null;
+  const up = upDirection(beta, gamma);
+  return Math.atan2(Math.hypot(up.x, up.y), up.z) / RAD;
+}
+
 /**
  * Where the bubble should rest, in px from the center (screen axes, y down).
  *
@@ -50,18 +68,13 @@ export function shortestDegreeDelta(from, to) {
  * @returns {{x:number,y:number}|null} null when there is no reading yet.
  */
 export function bubbleTarget(beta, gamma) {
-  if (!isNumber(beta) || !isNumber(gamma)) return null;
-  const b = beta * RAD;
-  const g = gamma * RAD;
-  const upX = -Math.cos(b) * Math.sin(g); // towards the right edge
-  const upY = Math.sin(b); // towards the top edge
-  const upZ = Math.cos(b) * Math.cos(g); // out of the screen
-
-  const flat = Math.hypot(upX, upY);
+  const tilt = tiltDegrees(beta, gamma);
+  if (tilt == null) return null;
+  const up = upDirection(beta, gamma);
+  const flat = Math.hypot(up.x, up.y);
   if (flat < 1e-9) return { x: 0, y: 0 };
-  const tiltDeg = Math.atan2(flat, upZ) / RAD;
-  const radius = tiltToPx(tiltDeg);
-  return { x: (upX / flat) * radius, y: (-upY / flat) * radius };
+  const radius = tiltToPx(tilt);
+  return { x: (up.x / flat) * radius, y: (-up.y / flat) * radius };
 }
 
 /** Advance the bubble (a lightly damped spring) by dtMs. Mutates `state`. */

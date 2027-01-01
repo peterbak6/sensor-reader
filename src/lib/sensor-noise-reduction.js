@@ -370,8 +370,10 @@ export class SensorSmoother {
 
     // compass heading: circular EMA, ignoring low-confidence iOS samples.
     if (p.compassHeading.enabled && raw.webkitCompassHeading != null) {
+      // iOS reports a negative accuracy when the heading is invalid.
+      const accuracy = raw.webkitCompassAccuracy;
       const trustworthy =
-        raw.webkitCompassAccuracy == null || raw.webkitCompassAccuracy < p.compassHeading.compassAccuracyTrustLimitDeg;
+        accuracy == null || (accuracy >= 0 && accuracy < p.compassHeading.compassAccuracyTrustLimitDeg);
       if (trustworthy) {
         const alpha = dtMs == null ? 1 : alphaFromTau(dtMs, p.compassHeading.tauMs);
         s.headingVec = emaCircular(s.headingVec, raw.webkitCompassHeading, alpha);

@@ -6,6 +6,7 @@ import {
   bubbleTarget,
   stepBubble,
   stepDial,
+  tiltDegrees,
   tiltToPx,
 } from "../lib/instrument-motion.js";
 
@@ -33,6 +34,8 @@ function cardinalFor(degrees) {
 function displayHeading(orientation) {
   const { webkitCompassHeading, alpha } = orientation.smoothed;
   if (webkitCompassHeading != null) return normalizeDegrees(webkitCompassHeading);
+  // iOS has a compass but no trustworthy reading yet; its alpha isn't north-based.
+  if (orientation.raw.webkitCompassHeading != null) return null;
   // alpha grows counterclockwise, a compass heading grows clockwise.
   return alpha == null ? null : normalizeDegrees(360 - alpha);
 }
@@ -60,7 +63,7 @@ function getLevelState(beta, gamma) {
   const betaLevel = Math.abs(beta) <= LEVEL_THRESHOLD_DEG;
   const gammaLevel = Math.abs(gamma) <= LEVEL_THRESHOLD_DEG;
 
-  if (Math.hypot(beta, gamma) <= LEVEL_THRESHOLD_DEG) return "exact";
+  if (tiltDegrees(beta, gamma) <= LEVEL_THRESHOLD_DEG) return "exact";
   if (betaLevel || gammaLevel) return "partial";
   return "off";
 }
@@ -122,7 +125,7 @@ function DegreeLabels() {
     (degree) => (
       <span
         className="compass-degree"
-        style={{ transform: `rotate(${degree}deg) translateY(-126px) rotate(${-degree}deg)` }}
+        style={{ transform: `rotate(${degree}deg) translateY(-110px)` }}
         key={degree}
       >
         {degree}
@@ -135,7 +138,8 @@ export function CompassView({ orientation, onClose }) {
   const heading = displayHeading(orientation);
   const dialRef = useRef(null);
   const angleRef = useRef(null);
-  const label = heading == null ? "--" : `${Math.round(heading)}° ${cardinalFor(heading)}`;
+  const calibrating = heading == null && orientation.raw.webkitCompassHeading != null;
+  const label = calibrating ? "Calibrating…" : heading == null ? "--" : `${Math.round(heading)}° ${cardinalFor(heading)}`;
 
   useFrameLoop((dtMs) => {
     if (heading == null) return;
@@ -191,7 +195,7 @@ export function LevelView({ orientation, onClose }) {
   const alpha = orientation.smoothed.alpha;
   const beta = orientation.smoothed.beta;
   const gamma = orientation.smoothed.gamma;
-  const tilt = Math.hypot(beta ?? 0, gamma ?? 0);
+  const tilt = tiltDegrees(beta, gamma);
   const levelState = getLevelState(beta, gamma);
   const ballRef = useRef(null);
   const bubbleRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });

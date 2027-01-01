@@ -38,7 +38,7 @@ Methods:
 - Time-based EMA: smooths scalar and vector signals with `alpha = 1 - exp(-dt / tauMs)`. This reduces sensor noise while keeping behavior consistent across changing browser event rates. Used for acceleration, gravity, rotation rate, beta, and gamma.
 - Circular EMA: smooths angles by converting degrees to a unit vector, filtering `x/y`, then converting back to degrees. This avoids false jumps near `0/360`. Used for compass heading and alpha/yaw-like orientation.
 - Soft deadband: suppresses tiny values around zero but leaves larger values continuous. This removes idle jitter and gyro/acceleration noise without a visible snap at the threshold. Used for linear acceleration and rotation rate.
-- Compass accuracy gate: ignores `webkitCompassHeading` samples when iOS reports poor accuracy. This prevents bad magnetometer samples from polluting the circular EMA. The current trust limit is `35°`.
+- Compass accuracy gate: ignores `webkitCompassHeading` samples when iOS reports poor or invalid (negative) accuracy. This prevents bad magnetometer samples from polluting the circular EMA. The current trust limit is `35°`.
 - Sample throttling: optionally drops samples before filtering when they arrive faster than the selected processing mode. This reduces CPU/GC cost when battery saving matters.
 - Display throttling: limits table redraw frequency independently from sensor processing. Tables stay readable and cheaper to render; compass and level widgets bypass this while open for native-speed feedback.
 
