@@ -20,8 +20,20 @@ const SENSORS = [
 ];
 const RING_RADIUS = 38; // % of the ring's width
 
+/** What a button shows. "on" is only ever a sensor that is allowed right now. */
+function getState(isSelected, permission, isPending) {
+  if (isPending || permission === "prompt") return "waiting";
+  const tone = getPermissionTone(permission);
+  if (tone === "bad") return "blocked";
+  if (!isSelected) return "off";
+  return tone === "good" ? "on" : "remembered";
+}
+
 /** Choose sensors around the circle, then open the app in the center. */
 export default function StartScreen({ selected, states, pending, isStarting, onToggle, onOpen }) {
+  const stateOf = (key) => getState(selected.includes(key), states[key], pending === key);
+  const hasRemembered = SENSORS.some(([key]) => stateOf(key) === "remembered");
+
   return (
     <main className="app permission-app">
       <section className="permission-screen">
@@ -30,10 +42,9 @@ export default function StartScreen({ selected, states, pending, isStarting, onT
         <div className="sensor-ring">
           {SENSORS.map(([key, label, SensorIcon], index) => {
             const angle = (index / SENSORS.length) * 2 * Math.PI - Math.PI / 2;
-            const waiting = pending === key || states[key] === "prompt";
-            const blocked = !waiting && getPermissionTone(states[key]) === "bad";
-            const on = selected.includes(key) && !blocked;
-            const state = waiting ? "waiting" : blocked ? "blocked" : on ? "on" : "off";
+            const state = stateOf(key);
+            const on = state === "on";
+            const blocked = state === "blocked";
             return (
               <button
                 className={`sensor-toggle ${state}`}
@@ -67,7 +78,11 @@ export default function StartScreen({ selected, states, pending, isStarting, onT
             <span>{isStarting ? "Opening" : "Open"}</span>
           </button>
         </div>
-        <p className="permission-hint">You can change this later in Settings.</p>
+        <p className="permission-hint">
+          {hasRemembered
+            ? "Outlined: your choice from last time. Your browser may ask again."
+            : "You can change this later in Settings."}
+        </p>
       </section>
     </main>
   );

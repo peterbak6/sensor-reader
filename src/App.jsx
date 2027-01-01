@@ -671,18 +671,36 @@ export default function App() {
     }
   }
 
-  /** Settings: on means granted and running right now. */
+  /** On means allowed right now; anything else is turned on by a tap. */
   function toggleSensor(key) {
     if (getPermissionTone(sensorStates[key]) === "good") disableSensor(key);
     else enableSensor(key);
   }
 
-  /** Start screen: a sensor remembered from last time counts as on. */
-  function toggleSelection(key) {
-    const isOn = selectedSensors.includes(key) && getPermissionTone(sensorStates[key]) !== "bad";
-    if (isOn) disableSensor(key);
-    else enableSensor(key);
-  }
+  // Bring back last time's sensors where that needs no question. The rest stay
+  // outlined: iOS forgets motion and orientation whenever the page is reloaded.
+  useEffect(() => {
+    const needsNoQuestion = (EventType) => typeof EventType?.requestPermission !== "function";
+    const isGranted = async (name) => {
+      try {
+        return (await navigator.permissions.query({ name })).state === "granted";
+      } catch {
+        return false;
+      }
+    };
+    const has = (key) => selectedSensors.includes(key);
+
+    if (has("motion") && needsNoQuestion(window.DeviceMotionEvent)) enableMotionOnly();
+    if (has("orientation") && needsNoQuestion(window.DeviceOrientationEvent)) {
+      enableOrientationOnly();
+    }
+    if (has("geolocation")) {
+      isGranted("geolocation").then((granted) => granted && enableLocationOnly());
+    }
+    ["microphone", "camera"].filter(has).forEach((key) => {
+      isGranted(key).then((granted) => granted && setPermission(key, "granted"));
+    });
+  }, []);
 
   /**
    * Open the app. Sensors remembered from last time still have to be started,
@@ -708,7 +726,7 @@ export default function App() {
         states={sensorStates}
         pending={pendingSensor}
         isStarting={isStarting}
-        onToggle={toggleSelection}
+        onToggle={toggleSensor}
         onOpen={openApp}
       />
     );

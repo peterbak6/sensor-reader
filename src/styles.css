@@ -154,6 +154,11 @@ button {
   color: #07121f;
 }
 
+.sensor-toggle.remembered .sensor-toggle-icon {
+  border: 2px dashed var(--accent);
+  color: var(--accent);
+}
+
 .sensor-toggle.blocked .sensor-toggle-icon {
   border-color: var(--danger);
   color: var(--danger);
