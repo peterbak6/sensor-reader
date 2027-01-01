@@ -633,7 +633,7 @@ button {
   inset: 0;
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  transition: transform 35ms linear;
+  will-change: transform;
 }
 
 .compass-tick {
@@ -750,7 +750,7 @@ button {
   position: absolute;
   width: 1px;
   height: 118%;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .level-line.diagonal-a {
@@ -761,34 +761,61 @@ button {
   transform: rotate(-45deg);
 }
 
-.level-center-dot {
+.level-ring {
   position: absolute;
-  width: 8px;
-  height: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.7);
+}
+
+.level-ring.target {
+  border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.level-ring-label {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: 0 4px;
+  background: #000;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
 }
 
 .level-ball {
-  width: 72px;
-  height: 72px;
-  border: 1px solid rgba(255, 138, 134, 0.72);
+  --ball: 255, 75, 68;
+  position: relative;
+  border: 2px solid rgb(var(--ball));
   border-radius: 50%;
-  background: rgba(255, 75, 68, 0.78);
-  box-shadow: 0 0 22px rgba(255, 75, 68, 0.2);
-  transition: transform 35ms linear, background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  background: rgba(var(--ball), 0.16);
+  box-shadow: 0 0 14px rgba(var(--ball), 0.3);
+  will-change: transform;
+}
+
+/* Small x marking the exact reading point; lines up with the diagonals. */
+.level-ball::before,
+.level-ball::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 7px);
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 14px;
+  background: rgb(var(--ball));
+  transform: rotate(45deg);
+}
+
+.level-ball::after {
+  transform: rotate(-45deg);
 }
 
 .level-ball.partial {
-  border-color: rgba(242, 201, 76, 0.82);
-  background: rgba(217, 177, 56, 0.82);
-  box-shadow: 0 0 22px rgba(242, 201, 76, 0.22);
+  --ball: 242, 201, 76;
 }
 
 .level-ball.exact {
-  border-color: rgba(155, 227, 125, 0.86);
-  background: rgba(76, 190, 105, 0.84);
-  box-shadow: 0 0 24px rgba(155, 227, 125, 0.26);
+  --ball: 110, 225, 130;
 }
 
 .level-tilt {

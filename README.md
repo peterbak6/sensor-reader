@@ -72,6 +72,6 @@ Runtime controls:
 
 Widgets open from small action buttons in the relevant sections:
 
-- Compass: opens from `Orientation`; uses smoothed compass heading, falling back to alpha. Heading is unwrapped across `0/360` to avoid full-circle jumps.
-- Level: opens from `Rotation Rate`; uses smoothed beta/gamma at native speed. Bubble color: green when both axes are level, yellow when one axis is level, red otherwise.
-- Map: opens from `GPS`; uses MapLibre loaded from CDN at runtime, live GPS when available, and a Yokne'am fallback coordinate.
+- Compass: opens from `Orientation`; uses smoothed compass heading, falling back to alpha. The dial turns under a fixed red pointer, easing the short way round on every display frame.
+- Level: opens from `Rotation Rate`; the bubble is a lightly damped spring that rises to the high side, driven by the up direction derived from raw beta/gamma; the numbers and color use smoothed beta/gamma. The scale is nonlinear (about 10 px per degree near level) with rings at 5, 10 and 20 degrees; the bubble sits inside the bold center ring when tilt is within 0.5 degrees. Bubble color: green when level, yellow when one axis is level, red otherwise.
+- Map: opens from `GPS`; uses MapLibre loaded from CDN at runtime with the OpenFreeMap `positron` style (OpenStreetMap data, no API key), live GPS when available, and a Yokne'am fallback coordinate.

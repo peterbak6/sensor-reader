@@ -1,32 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
-import { formatValue, round } from "../lib/sensor-utils.js";
+import { formatValue } from "../lib/sensor-utils.js";
+import {
+  BUBBLE_RADIUS_PX,
+  LEVEL_THRESHOLD_DEG,
+  bubbleTarget,
+  stepBubble,
+  stepDial,
+  tiltToPx,
+} from "../lib/instrument-motion.js";
 
 const MAPLIBRE_VERSION = "4.7.1";
 const MAPLIBRE_SCRIPT_ID = "maplibre-gl-script";
 const MAPLIBRE_STYLE_ID = "maplibre-gl-style";
 const FALLBACK_COORDS = [35.093, 32.661];
-const DARK_MAP_STYLE = {
-  version: 8,
-  sources: {
-    cartoLight: {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    },
-  },
-  layers: [
-    {
-      id: "cartoDark",
-      type: "raster",
-      source: "cartoLight",
-    },
-  ],
-};
+// OpenFreeMap: OpenStreetMap vector tiles, no API key. Other styles: liberty, bright, dark.
+const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+// Vector labels are shaped in the browser; Hebrew/Arabic need this plugin. 0.3.0 fails with MapLibre 4.
+const RTL_PLUGIN_URL =
+  "https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.js";
 
 function normalizeDegrees(value) {
   if (typeof value !== "number" || Number.isNaN(value)) return null;
@@ -40,32 +31,36 @@ function cardinalFor(degrees) {
 }
 
 function displayHeading(orientation) {
-  const heading =
-    orientation.smoothed.webkitCompassHeading ?? orientation.smoothed.alpha;
-  return normalizeDegrees(heading);
+  const { webkitCompassHeading, alpha } = orientation.smoothed;
+  if (webkitCompassHeading != null) return normalizeDegrees(webkitCompassHeading);
+  // alpha grows counterclockwise, a compass heading grows clockwise.
+  return alpha == null ? null : normalizeDegrees(360 - alpha);
 }
 
-function shortestDegreeDelta(from, to) {
-  return ((((to - from) % 360) + 540) % 360) - 180;
-}
+/** Calls onFrame(dtMs) on every display frame while the component is mounted. */
+function useFrameLoop(onFrame) {
+  const onFrameRef = useRef(onFrame);
+  onFrameRef.current = onFrame;
 
-function useContinuousHeading(heading) {
-  const continuousRef = useRef(heading ?? 0);
-
-  if (heading != null) {
-    const currentNormalized = normalizeDegrees(continuousRef.current) ?? 0;
-    continuousRef.current += shortestDegreeDelta(currentNormalized, heading);
-  }
-
-  return continuousRef.current;
+  useEffect(() => {
+    let last = performance.now();
+    let frameId = requestAnimationFrame(function tick(now) {
+      // Capped so returning from the background doesn't cause a leap.
+      const dtMs = Math.min(100, Math.max(0, now - last));
+      last = now;
+      onFrameRef.current(dtMs);
+      frameId = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, []);
 }
 
 function getLevelState(beta, gamma) {
-  const threshold = 0.5;
-  const betaLevel = typeof beta === "number" && Math.abs(beta) <= threshold;
-  const gammaLevel = typeof gamma === "number" && Math.abs(gamma) <= threshold;
+  if (typeof beta !== "number" || typeof gamma !== "number") return "off";
+  const betaLevel = Math.abs(beta) <= LEVEL_THRESHOLD_DEG;
+  const gammaLevel = Math.abs(gamma) <= LEVEL_THRESHOLD_DEG;
 
-  if (betaLevel && gammaLevel) return "exact";
+  if (Math.hypot(beta, gamma) <= LEVEL_THRESHOLD_DEG) return "exact";
   if (betaLevel || gammaLevel) return "partial";
   return "off";
 }
@@ -138,8 +133,16 @@ function DegreeLabels() {
 
 export function CompassView({ orientation, onClose }) {
   const heading = displayHeading(orientation);
-  const continuousHeading = useContinuousHeading(heading);
+  const dialRef = useRef(null);
+  const angleRef = useRef(null);
   const label = heading == null ? "--" : `${Math.round(heading)}° ${cardinalFor(heading)}`;
+
+  useFrameLoop((dtMs) => {
+    if (heading == null) return;
+    angleRef.current =
+      angleRef.current == null ? heading : stepDial(angleRef.current, heading, dtMs);
+    dialRef.current.style.transform = `rotate(${-angleRef.current}deg)`;
+  });
 
   return (
     <main className="instrument-screen">
@@ -157,10 +160,7 @@ export function CompassView({ orientation, onClose }) {
       <section className="instrument-body compass-body" aria-label="Compass">
         <p className="instrument-value">{label}</p>
         <div className="compass-widget">
-          <div
-            className="compass-dial"
-            style={{ transform: `rotate(${-continuousHeading}deg)` }}
-          >
+          <div className="compass-dial" ref={dialRef}>
             <TickMarks />
             <DegreeLabels />
             <span className="cardinal north">N</span>
@@ -176,14 +176,34 @@ export function CompassView({ orientation, onClose }) {
   );
 }
 
+const LEVEL_RING_DEGREES = [5, 10, 20];
+
+function LevelRing({ radius, label, className = "" }) {
+  const size = radius * 2;
+  return (
+    <span className={`level-ring ${className}`} style={{ width: size, height: size }}>
+      {label && <span className="level-ring-label">{label}</span>}
+    </span>
+  );
+}
+
 export function LevelView({ orientation, onClose }) {
   const alpha = orientation.smoothed.alpha;
   const beta = orientation.smoothed.beta;
   const gamma = orientation.smoothed.gamma;
-  const ballX = Math.max(-86, Math.min(86, (gamma ?? 0) * 2.2));
-  const ballY = Math.max(-86, Math.min(86, (beta ?? 0) * 2.2));
   const tilt = Math.hypot(beta ?? 0, gamma ?? 0);
   const levelState = getLevelState(beta, gamma);
+  const ballRef = useRef(null);
+  const bubbleRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
+  // Raw angles: smoothing beta and gamma separately breaks where gamma flips.
+  // The spring does the smoothing here.
+  const target = bubbleTarget(orientation.raw.beta, orientation.raw.gamma);
+
+  useFrameLoop((dtMs) => {
+    if (!target) return;
+    const { x, y } = stepBubble(bubbleRef.current, target, dtMs);
+    ballRef.current.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
+  });
 
   return (
     <main className="instrument-screen">
@@ -207,10 +227,18 @@ export function LevelView({ orientation, onClose }) {
         <div className="level-widget">
           <span className="level-line diagonal-a" />
           <span className="level-line diagonal-b" />
-          <span className="level-center-dot" />
+          {LEVEL_RING_DEGREES.map((degrees) => (
+            <LevelRing radius={tiltToPx(degrees)} label={`${degrees}°`} key={degrees} />
+          ))}
+          {/* The bubble fits inside this ring exactly when the phone is level. */}
+          <LevelRing
+            className="target"
+            radius={BUBBLE_RADIUS_PX + tiltToPx(LEVEL_THRESHOLD_DEG)}
+          />
           <span
             className={`level-ball ${levelState}`}
-            style={{ transform: `translate(${round(ballX, 1)}px, ${round(ballY, 1)}px)` }}
+            style={{ width: BUBBLE_RADIUS_PX * 2, height: BUBBLE_RADIUS_PX * 2 }}
+            ref={ballRef}
           />
         </div>
         <p className="level-tilt">{`${formatValue(tilt, 1)}° tilt`}</p>
@@ -236,12 +264,18 @@ export function MapView({ location, onClose }) {
       .then((maplibregl) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
 
+        if (maplibregl.getRTLTextPluginStatus() === "unavailable") {
+          maplibregl
+            .setRTLTextPlugin(RTL_PLUGIN_URL, true)
+            .catch((error) => console.warn("RTL text plugin failed to load", error));
+        }
+
         mapRef.current = new maplibregl.Map({
           container: containerRef.current,
-          style: DARK_MAP_STYLE,
+          style: MAP_STYLE_URL,
           center: lngLat,
           zoom: hasLocation ? 15 : 12,
-          attributionControl: false,
+          attributionControl: { compact: true },
         });
 
         markerRef.current = new maplibregl.Marker({ color: "#e50914" })
