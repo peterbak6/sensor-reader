@@ -8,9 +8,9 @@ Sensor Reader is a mobile-first browser sensor web app. It reads motion, orienta
 
 - Frontend: React + Vite.
 - Hosting: Cloudflare Pages.
-- Sensor APIs: DeviceMotionEvent, DeviceOrientationEvent, Geolocation API, Web Audio API (microphone), Screen Wake Lock API.
+- Sensor APIs: DeviceMotionEvent, DeviceOrientationEvent, Geolocation API, Web Audio API (microphone), camera (getUserMedia), Screen Wake Lock API.
 - Processing: time-based EMA, circular EMA for heading/yaw, soft deadband, optional sample throttling, display throttling.
-- Widgets: compass, level, MapLibre GPS map, sound spectrogram and spectrum.
+- Widgets: compass, level, MapLibre GPS map, sound spectrogram and spectrum, camera color meter.
 
 ## Entry Points
 

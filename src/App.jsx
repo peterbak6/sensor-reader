@@ -10,6 +10,7 @@ import {
 import { CompassView, LevelView, MapView } from "./components/InstrumentViews.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import SensorTable from "./components/SensorTable.jsx";
+import ColorSection from "./components/ColorSection.jsx";
 import SoundSection from "./components/SoundSection.jsx";
 import SoundView from "./components/SoundView.jsx";
 import {
@@ -17,6 +18,7 @@ import {
   isMicrophoneSupported,
   requestMicrophonePermission,
 } from "./lib/sound-recorder.js";
+import { isCameraSupported, requestCameraPermission } from "./lib/camera.js";
 import {
   buildFilterParamsForNoiseReduction,
   buildNoiseReductionSettings,
@@ -61,6 +63,7 @@ export default function App() {
     initialReadingFor(DEFAULT_PARAMS, DEFAULT_NOISE_REDUCTION),
   );
 
+  const [capturedColor, setCapturedColor] = useState(null);
   const [rawMicrophone, setRawMicrophone] = useState(true);
   const recorderRef = useRef(null);
   if (!recorderRef.current) recorderRef.current = new SoundRecorder(handleSoundChange);
@@ -522,25 +525,34 @@ export default function App() {
     setSound(snapshot);
   }
 
-  async function withMicrophone(action) {
-    clearErrorsFor("Microphone");
-    if (!isMicrophoneSupported()) {
-      setPermission("microphone", "unsupported");
-      addError("Microphone: not available in this browser.");
+  /** Run an action that opens the microphone or camera, and report the outcome. */
+  async function withDevice(key, label, isSupported, action) {
+    clearErrorsFor(label);
+    if (!isSupported()) {
+      setPermission(key, "unsupported");
+      addError(`${label}: not available in this browser.`);
       return;
     }
     try {
       await action();
-      setPermission("microphone", "granted");
+      setPermission(key, "granted");
     } catch (error) {
       const denied = error.name === "NotAllowedError";
-      setPermission("microphone", denied ? "denied" : "error");
+      setPermission(key, denied ? "denied" : "error");
       addError(
         denied
-          ? "Microphone: access was not allowed. On iPhone, check Settings > Apps > your browser > Microphone, then try again."
-          : `Microphone: ${error.message}`,
+          ? `${label}: access was not allowed. On iPhone, check Settings > Apps > your browser > ${label}, then try again.`
+          : `${label}: ${error.message}`,
       );
     }
+  }
+
+  function withMicrophone(action) {
+    return withDevice("microphone", "Microphone", isMicrophoneSupported, action);
+  }
+
+  function withCamera(action) {
+    return withDevice("camera", "Camera", isCameraSupported, action);
   }
 
   function startSound() {
@@ -728,6 +740,7 @@ export default function App() {
         onEnableOrientation={enableOrientationOnly}
         onEnableLocation={enableLocationOnly}
         onEnableMicrophone={enableMicrophoneOnly}
+        onEnableCamera={() => withCamera(requestCameraPermission)}
         onRawMicrophoneChange={setRawMicrophone}
         onToggleWakeLock={toggleWakeLock}
         onClose={() => setSettingsOpen(false)}
@@ -809,6 +822,11 @@ export default function App() {
           onStart={startSound}
           onStop={stopSound}
           onOpen={() => setActiveInstrument("sound")}
+        />
+        <ColorSection
+          captured={capturedColor}
+          onCapture={setCapturedColor}
+          withCamera={withCamera}
         />
 
         <details className="debug-details">

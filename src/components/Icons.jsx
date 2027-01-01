@@ -85,3 +85,17 @@ export function SoundActionIcon() {
     </svg>
   );
 }
+
+export function CameraActionIcon() {
+  return (
+    <svg className="action-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3 8h4l1.8-2.5h6.4L17 8h4v11H3V8Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="13" r="3.4" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}

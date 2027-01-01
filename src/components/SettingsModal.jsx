@@ -117,6 +117,7 @@ export default function SettingsModal({
   onEnableOrientation,
   onEnableLocation,
   onEnableMicrophone,
+  onEnableCamera,
   onRawMicrophoneChange,
   onToggleWakeLock,
   onClose,
@@ -162,6 +163,12 @@ export default function SettingsModal({
             value={permissions.microphone}
             onEnable={onEnableMicrophone}
             disabled={permissions.microphone === "unsupported"}
+          />
+          <PermissionRow
+            label="Camera"
+            value={permissions.camera}
+            onEnable={onEnableCamera}
+            disabled={permissions.camera === "unsupported"}
           />
           <WakeLockRow wakeLock={wakeLock} onToggle={onToggleWakeLock} />
         </div>

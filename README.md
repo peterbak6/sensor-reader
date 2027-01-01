@@ -30,6 +30,7 @@ The app reads:
 - iOS compass fields when available: `webkitCompassHeading`, `webkitCompassAccuracy`.
 - `navigator.geolocation.watchPosition`: latitude, longitude, accuracy, altitude, speed, heading.
 - `getUserMedia` + Web Audio `AnalyserNode`: microphone loudness, peak, strongest tone, brightness, spectrum. Only band levels are kept in memory; no audio is stored or sent.
+- `getUserMedia` camera: average color of an adjustable target. Pictures stay in memory; nothing is stored or sent.
 - `navigator.wakeLock`: optional screen wake lock.
 
 ## 3. Data Processing Pipeline
@@ -76,4 +77,5 @@ Widgets open from small action buttons in the relevant sections:
 - Compass: opens from `Orientation`; uses smoothed compass heading, falling back to alpha. The dial turns under a fixed red pointer, easing the short way round on every display frame.
 - Level: opens from `Rotation Rate`; the bubble is a lightly damped spring that rises to the high side, driven by the up direction derived from raw beta/gamma; the numbers and color use smoothed beta/gamma. The scale is nonlinear (about 10 px per degree near level) with rings at 5, 10 and 20 degrees; the bubble sits inside the bold center ring when tilt is within 0.5 degrees. Bubble color: green when level, yellow when one axis is level, red otherwise.
 - Sound: opens from `Sound`; spectrogram (log frequency over time) and spectrum (current and max). Tap either chart to read values; tapping the spectrogram shows the spectrum of that moment. Recording stops after 85 s, on stop, or when the page is hidden. Levels are dBFS, not calibrated dB SPL.
+- Color: camera color meter in the `Color` section. Averages the target in linear light and shows RGB, HEX, CIE LCh (D50, as CSS `lch()`) and the position on the hue/chroma wheel at that lightness. Shows the color as the camera renders it, not the true color in nature.
 - Map: opens from `GPS`; uses MapLibre loaded from CDN at runtime with the OpenFreeMap `positron` style (OpenStreetMap data, no API key), live GPS when available, and a Yokne'am fallback coordinate.
