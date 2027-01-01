@@ -10,6 +10,13 @@ import {
 import { CompassView, LevelView, MapView } from "./components/InstrumentViews.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import SensorTable from "./components/SensorTable.jsx";
+import SoundSection from "./components/SoundSection.jsx";
+import SoundView from "./components/SoundView.jsx";
+import {
+  SoundRecorder,
+  isMicrophoneSupported,
+  requestMicrophonePermission,
+} from "./lib/sound-recorder.js";
 import {
   buildFilterParamsForNoiseReduction,
   buildNoiseReductionSettings,
@@ -54,6 +61,11 @@ export default function App() {
     initialReadingFor(DEFAULT_PARAMS, DEFAULT_NOISE_REDUCTION),
   );
 
+  const [rawMicrophone, setRawMicrophone] = useState(true);
+  const recorderRef = useRef(null);
+  if (!recorderRef.current) recorderRef.current = new SoundRecorder(handleSoundChange);
+  const [sound, setSound] = useState(() => recorderRef.current.snapshot());
+
   const activeInstrumentRef = useRef(null);
   const watchIdRef = useRef(null);
   const listenersRef = useRef([]);
@@ -69,6 +81,8 @@ export default function App() {
   const displayRef = useRef({
     motion: 0,
     orientation: 0,
+    sound: 0,
+    soundStatus: "idle",
     eventCounts: { motion: 0, orientation: 0 },
     updateMs: Math.round(1000 / DEFAULT_DISPLAY_FPS),
   });
@@ -77,6 +91,8 @@ export default function App() {
     () => getNoiseProfile(noiseReduction),
     [noiseReduction],
   );
+
+  useEffect(() => () => recorderRef.current.stop(), []);
 
   useEffect(() => {
     activeInstrumentRef.current = activeInstrument;
@@ -498,6 +514,47 @@ export default function App() {
     );
   }
 
+  // Called for every analyzed frame; numbers refresh at the chosen display rate.
+  function handleSoundChange(snapshot) {
+    const statusChanged = displayRef.current.soundStatus !== snapshot.status;
+    displayRef.current.soundStatus = snapshot.status;
+    if (!statusChanged && !shouldUpdateDisplay("sound", performance.now())) return;
+    setSound(snapshot);
+  }
+
+  async function withMicrophone(action) {
+    clearErrorsFor("Microphone");
+    if (!isMicrophoneSupported()) {
+      setPermission("microphone", "unsupported");
+      addError("Microphone: not available in this browser.");
+      return;
+    }
+    try {
+      await action();
+      setPermission("microphone", "granted");
+    } catch (error) {
+      const denied = error.name === "NotAllowedError";
+      setPermission("microphone", denied ? "denied" : "error");
+      addError(
+        denied
+          ? "Microphone: access was not allowed. On iPhone, check Settings > Apps > your browser > Microphone, then try again."
+          : `Microphone: ${error.message}`,
+      );
+    }
+  }
+
+  function startSound() {
+    return withMicrophone(() => recorderRef.current.start(rawMicrophone));
+  }
+
+  function stopSound() {
+    recorderRef.current.stop();
+  }
+
+  function enableMicrophoneOnly() {
+    return withMicrophone(requestMicrophonePermission);
+  }
+
   async function enableMotionOnly() {
     clearErrorsFor("Motion");
     setStatus("Requesting motion");
@@ -616,6 +673,19 @@ export default function App() {
     );
   }
 
+  if (activeInstrument === "sound") {
+    return (
+      <SoundView
+        recorder={recorderRef.current}
+        sound={sound}
+        permission={reading.permissions.microphone}
+        onStart={startSound}
+        onStop={stopSound}
+        onClose={() => setActiveInstrument(null)}
+      />
+    );
+  }
+
   if (activeInstrument === "map") {
     return (
       <MapView
@@ -648,6 +718,7 @@ export default function App() {
         displayFps={displayFps}
         displayDigits={displayDigits}
         processingMode={processingMode}
+        rawMicrophone={rawMicrophone}
         status={status}
         onNoiseChange={updateNoiseReduction}
         onDisplayFpsChange={updateDisplayFps}
@@ -656,6 +727,8 @@ export default function App() {
         onEnableMotion={enableMotionOnly}
         onEnableOrientation={enableOrientationOnly}
         onEnableLocation={enableLocationOnly}
+        onEnableMicrophone={enableMicrophoneOnly}
+        onRawMicrophoneChange={setRawMicrophone}
         onToggleWakeLock={toggleWakeLock}
         onClose={() => setSettingsOpen(false)}
       />
@@ -729,6 +802,13 @@ export default function App() {
           actionLabel="Open compass"
           actionIcon={<CompassActionIcon />}
           onAction={() => setActiveInstrument("compass")}
+        />
+
+        <SoundSection
+          sound={sound}
+          onStart={startSound}
+          onStop={stopSound}
+          onOpen={() => setActiveInstrument("sound")}
         />
 
         <details className="debug-details">

@@ -5,6 +5,9 @@ export default function SensorTable({
   title,
   rows,
   digits,
+  headings = ["Raw", "Smoothed"],
+  controls,
+  note,
   actionLabel,
   actionIcon,
   onAction,
@@ -13,6 +16,7 @@ export default function SensorTable({
     <section className="sensor-section">
       <div className="section-header">
         <h2 className="section-title">{title}</h2>
+        {controls && <div className="section-controls">{controls}</div>}
         {onAction && (
           <button
             className="table-action-button"
@@ -28,8 +32,8 @@ export default function SensorTable({
       <div className="sensor-table" role="table" aria-label={title}>
         <div className="table-row table-head" role="row">
           <div role="columnheader">Signal</div>
-          <div role="columnheader">Raw</div>
-          <div role="columnheader">Smoothed</div>
+          <div role="columnheader">{headings[0]}</div>
+          <div role="columnheader">{headings[1]}</div>
         </div>
         {rows.map((row) => (
           <div className="table-row" role="row" key={row.label}>
@@ -45,6 +49,7 @@ export default function SensorTable({
           </div>
         ))}
       </div>
+      {note && <p className="settings-note sensor-note">{note}</p>}
     </section>
   );
 }

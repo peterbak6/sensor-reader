@@ -159,6 +159,7 @@ export function initialReadingFor(filterParams, noiseReduction) {
       motion: "idle",
       orientation: "idle",
       geolocation: "idle",
+      microphone: "idle",
     },
     motion: {
       eventCount: 0,

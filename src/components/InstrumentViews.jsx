@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { formatValue } from "../lib/sensor-utils.js";
+import { useFrameLoop } from "../lib/use-frame-loop.js";
 import {
   BUBBLE_RADIUS_PX,
   LEVEL_THRESHOLD_DEG,
@@ -38,24 +39,6 @@ function displayHeading(orientation) {
   if (orientation.raw.webkitCompassHeading != null) return null;
   // alpha grows counterclockwise, a compass heading grows clockwise.
   return alpha == null ? null : normalizeDegrees(360 - alpha);
-}
-
-/** Calls onFrame(dtMs) on every display frame while the component is mounted. */
-function useFrameLoop(onFrame) {
-  const onFrameRef = useRef(onFrame);
-  onFrameRef.current = onFrame;
-
-  useEffect(() => {
-    let last = performance.now();
-    let frameId = requestAnimationFrame(function tick(now) {
-      // Capped so returning from the background doesn't cause a leap.
-      const dtMs = Math.min(100, Math.max(0, now - last));
-      last = now;
-      onFrameRef.current(dtMs);
-      frameId = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frameId);
-  }, []);
 }
 
 function getLevelState(beta, gamma) {

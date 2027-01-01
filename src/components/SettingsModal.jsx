@@ -107,6 +107,7 @@ export default function SettingsModal({
   displayFps,
   displayDigits,
   processingMode,
+  rawMicrophone,
   status,
   onNoiseChange,
   onDisplayFpsChange,
@@ -115,6 +116,8 @@ export default function SettingsModal({
   onEnableMotion,
   onEnableOrientation,
   onEnableLocation,
+  onEnableMicrophone,
+  onRawMicrophoneChange,
   onToggleWakeLock,
   onClose,
 }) {
@@ -154,6 +157,12 @@ export default function SettingsModal({
             onEnable={onEnableLocation}
             disabled={permissions.geolocation === "unsupported"}
           />
+          <PermissionRow
+            label="Microphone"
+            value={permissions.microphone}
+            onEnable={onEnableMicrophone}
+            disabled={permissions.microphone === "unsupported"}
+          />
           <WakeLockRow wakeLock={wakeLock} onToggle={onToggleWakeLock} />
         </div>
 
@@ -191,6 +200,20 @@ export default function SettingsModal({
           profile={noiseProfile}
           onChange={onNoiseChange}
         />
+        <h2 className="settings-subtitle">Sound</h2>
+        <SelectControl
+          id="rawMicrophone"
+          label="Microphone signal"
+          value={rawMicrophone ? "raw" : "processed"}
+          onChange={(value) => onRawMicrophoneChange(value === "raw")}
+        >
+          <option value="raw">Raw, for measuring</option>
+          <option value="processed">Phone voice processing</option>
+        </SelectControl>
+        <p className="settings-note">
+          Applies from the next recording and ends when you stop. It changes nothing in the
+          browser, on the phone or in other apps.
+        </p>
         <h2 className="settings-subtitle">Battery</h2>
         <SelectControl
           id="processingMode"

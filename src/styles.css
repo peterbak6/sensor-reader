@@ -862,6 +862,142 @@ button {
   text-align: center;
 }
 
+.section-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.record-clock {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.record-button span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ff2d2d;
+}
+
+.record-button.recording span {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.record-button:disabled {
+  opacity: 0.5;
+}
+
+.sensor-note {
+  margin: 0;
+}
+
+.sound-body {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.sound-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-readout {
+  flex: 1;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: right;
+}
+
+.sound-clear {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+}
+
+.chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.chart-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ramp-legend,
+.line-legend,
+.line-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+}
+
+.line-legend {
+  gap: 12px;
+}
+
+.ramp-legend i {
+  width: 70px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.line-legend i {
+  width: 14px;
+  height: 2px;
+}
+
+.sound-chart {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.sound-chart.heat {
+  height: min(40svh, 340px);
+}
+
+.sound-chart.line {
+  height: min(25svh, 220px);
+}
+
 @media (min-width: 720px) {
   .app {
     width: min(760px, 100%);

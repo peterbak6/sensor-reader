@@ -72,3 +72,16 @@ export function MapActionIcon() {
     </svg>
   );
 }
+
+export function SoundActionIcon() {
+  return (
+    <svg className="action-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 10v4M8 6.5v11M12 3.5v17M16 8v8M20 10.5v3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
