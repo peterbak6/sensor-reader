@@ -1,25 +1,23 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { formatValue } from "../lib/sensor-utils.js";
+import { readStored, writeStored } from "../lib/storage.js";
 import { useFrameLoop } from "../lib/use-frame-loop.js";
 import {
   BUBBLE_RADIUS_PX,
   LEVEL_THRESHOLD_DEG,
+  anglesFromUp,
   bubbleTarget,
+  relativeAngles,
   stepBubble,
   stepDial,
   tiltDegrees,
   tiltToPx,
+  upDirection,
 } from "../lib/instrument-motion.js";
 
-const MAPLIBRE_VERSION = "4.7.1";
-const MAPLIBRE_SCRIPT_ID = "maplibre-gl-script";
-const MAPLIBRE_STYLE_ID = "maplibre-gl-style";
-const FALLBACK_COORDS = [35.093, 32.661];
-// OpenFreeMap: OpenStreetMap vector tiles, no API key. Other styles: liberty, bright, dark.
-const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
-// Vector labels are shaped in the browser; Hebrew/Arabic need this plugin. 0.3.0 fails with MapLibre 4.
-const RTL_PLUGIN_URL =
-  "https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.js";
+/** Let the tap's shake settle, then average this long. */
+const ZERO_SETTLE_MS = 400;
+const ZERO_AVERAGE_MS = 1000;
 
 function normalizeDegrees(value) {
   if (typeof value !== "number" || Number.isNaN(value)) return null;
@@ -49,48 +47,6 @@ function getLevelState(beta, gamma) {
   if (tiltDegrees(beta, gamma) <= LEVEL_THRESHOLD_DEG) return "exact";
   if (betaLevel || gammaLevel) return "partial";
   return "off";
-}
-
-function locationToLngLat(location) {
-  if (
-    typeof location?.latitude === "number" &&
-    typeof location?.longitude === "number"
-  ) {
-    return [location.longitude, location.latitude];
-  }
-  return FALLBACK_COORDS;
-}
-
-function loadMapLibre() {
-  if (window.maplibregl) return Promise.resolve(window.maplibregl);
-
-  return new Promise((resolve, reject) => {
-    let link = document.getElementById(MAPLIBRE_STYLE_ID);
-    if (!link) {
-      link = document.createElement("link");
-      link.id = MAPLIBRE_STYLE_ID;
-      link.rel = "stylesheet";
-      link.href = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.css`;
-      document.head.appendChild(link);
-    }
-
-    let script = document.getElementById(MAPLIBRE_SCRIPT_ID);
-    if (!script) {
-      script = document.createElement("script");
-      script.id = MAPLIBRE_SCRIPT_ID;
-      script.src = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
-      script.async = true;
-      script.onload = () => resolve(window.maplibregl);
-      script.onerror = () => reject(new Error("MapLibre failed to load"));
-      document.head.appendChild(script);
-      return;
-    }
-
-    script.addEventListener("load", () => resolve(window.maplibregl), { once: true });
-    script.addEventListener("error", () => reject(new Error("MapLibre failed to load")), {
-      once: true,
-    });
-  });
 }
 
 function TickMarks() {
@@ -174,20 +130,62 @@ function LevelRing({ radius, label, className = "" }) {
   );
 }
 
+function describeZero(zero) {
+  const { beta, gamma } = anglesFromUp(zero);
+  return `β ${formatValue(beta, 1)}°, γ ${formatValue(gamma, 1)}°`;
+}
+
 export function LevelView({ orientation, onClose }) {
-  const alpha = orientation.smoothed.alpha;
-  const beta = orientation.smoothed.beta;
-  const gamma = orientation.smoothed.gamma;
+  // "Up" measured when the user pressed Set as zero; null = the phone's own zero.
+  const [zero, setZero] = useState(() => readStored("level-zero"));
+  const [zeroStatus, setZeroStatus] = useState(null); // null | measuring | face-down
+  const captureRef = useRef(null);
+  const { raw, smoothed } = orientation;
+  const alpha = smoothed.alpha;
+  const { beta, gamma } = relativeAngles(smoothed.beta, smoothed.gamma, zero);
   const tilt = tiltDegrees(beta, gamma);
   const levelState = getLevelState(beta, gamma);
   const ballRef = useRef(null);
   const bubbleRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
   // Raw angles: smoothing beta and gamma separately breaks where gamma flips.
   // The spring does the smoothing here.
-  const target = bubbleTarget(orientation.raw.beta, orientation.raw.gamma);
+  const rawLevel = relativeAngles(raw.beta, raw.gamma, zero);
+  const target = bubbleTarget(rawLevel.beta, rawLevel.gamma);
+
+  function changeZero(next) {
+    setZero(next);
+    setZeroStatus(null);
+    writeStored("level-zero", next);
+  }
+
+  function startZero() {
+    captureRef.current = { elapsed: 0, sum: { x: 0, y: 0, z: 0 } };
+    setZeroStatus("measuring");
+  }
+
+  function measureZero(dtMs) {
+    const capture = captureRef.current;
+    capture.elapsed += dtMs;
+    if (capture.elapsed < ZERO_SETTLE_MS) return;
+    const up = upDirection(raw.beta, raw.gamma);
+    ["x", "y", "z"].forEach((axis) => {
+      capture.sum[axis] += up[axis];
+    });
+    if (capture.elapsed < ZERO_SETTLE_MS + ZERO_AVERAGE_MS) return;
+
+    captureRef.current = null;
+    const { x, y, z } = capture.sum;
+    const length = Math.hypot(x, y, z);
+    if (length === 0 || z / length < -0.9) {
+      setZeroStatus("face-down");
+      return;
+    }
+    changeZero({ x: x / length, y: y / length, z: z / length });
+  }
 
   useFrameLoop((dtMs) => {
     if (!target) return;
+    if (captureRef.current) measureZero(dtMs);
     const { x, y } = stepBubble(bubbleRef.current, target, dtMs);
     ballRef.current.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
   });
@@ -228,90 +226,31 @@ export function LevelView({ orientation, onClose }) {
             ref={ballRef}
           />
         </div>
-        <p className="level-tilt">{`${formatValue(tilt, 1)}° tilt`}</p>
-      </section>
-    </main>
-  );
-}
-
-export function MapView({ location, onClose }) {
-  const containerRef = useRef(null);
-  const mapRef = useRef(null);
-  const markerRef = useRef(null);
-  const [mapError, setMapError] = useState(null);
-  const lngLat = locationToLngLat(location);
-  const hasLocation =
-    typeof location?.latitude === "number" &&
-    typeof location?.longitude === "number";
-
-  useEffect(() => {
-    let cancelled = false;
-
-    loadMapLibre()
-      .then((maplibregl) => {
-        if (cancelled || !containerRef.current || mapRef.current) return;
-
-        if (maplibregl.getRTLTextPluginStatus() === "unavailable") {
-          maplibregl
-            .setRTLTextPlugin(RTL_PLUGIN_URL, true)
-            .catch((error) => console.warn("RTL text plugin failed to load", error));
-        }
-
-        mapRef.current = new maplibregl.Map({
-          container: containerRef.current,
-          style: MAP_STYLE_URL,
-          center: lngLat,
-          zoom: hasLocation ? 15 : 12,
-          attributionControl: { compact: true },
-        });
-
-        markerRef.current = new maplibregl.Marker({ color: "#e50914" })
-          .setLngLat(lngLat)
-          .addTo(mapRef.current);
-
-        requestAnimationFrame(() => mapRef.current?.resize());
-      })
-      .catch((error) => {
-        if (!cancelled) setMapError(error.message);
-      });
-
-    return () => {
-      cancelled = true;
-      markerRef.current?.remove();
-      markerRef.current = null;
-      mapRef.current?.remove();
-      mapRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!mapRef.current || !markerRef.current) return;
-    markerRef.current.setLngLat(lngLat);
-    mapRef.current.easeTo({ center: lngLat, duration: 300 });
-  }, [lngLat[0], lngLat[1]]);
-
-  return (
-    <main className="instrument-screen">
-      <header className="instrument-header">
-        <h1>My Sensor Reader</h1>
-        <button
-          className="instrument-close-button"
-          type="button"
-          onClick={onClose}
-          aria-label="Close map"
-        >
-          ×
-        </button>
-      </header>
-      <section className="instrument-body map-body" aria-label="GPS map">
-        <p className="map-readout">
-          {hasLocation
-            ? `${formatValue(location.latitude, 6)}, ${formatValue(location.longitude, 6)}`
-            : "35.093000, 32.661000"}
+        <p className="level-tilt">
+          {`${formatValue(tilt, 1)}° tilt${zero ? " from your zero" : ""}`}
         </p>
-        <div className="map-widget" ref={containerRef}>
-          {mapError && <p className="map-error">{mapError}</p>}
+        <div className="level-zero">
+          <button
+            className="small-button"
+            type="button"
+            onClick={startZero}
+            disabled={!target || zeroStatus === "measuring"}
+          >
+            {zeroStatus === "measuring" ? "Hold still…" : "Set as zero"}
+          </button>
+          {zero && zeroStatus !== "measuring" && (
+            <button className="small-button" type="button" onClick={() => changeZero(null)}>
+              Reset
+            </button>
+          )}
         </div>
+        <p className="level-tilt" aria-live="polite">
+          {zeroStatus === "face-down"
+            ? "Turn the screen up to set the zero."
+            : zero
+              ? `Zero was set at ${describeZero(zero)}.`
+              : ""}
+        </p>
       </section>
     </main>
   );

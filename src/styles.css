@@ -832,8 +832,8 @@ button {
 }
 
 .level-body {
-  gap: 28px;
-  padding-top: 72px;
+  gap: 22px;
+  padding-top: 48px;
 }
 
 .level-readouts {
@@ -940,9 +940,46 @@ button {
   font-size: 14px;
 }
 
+.level-zero {
+  display: flex;
+  gap: 10px;
+}
+
 .map-body {
-  gap: 14px;
-  padding-top: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.track-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-bar > :first-child {
+  flex: 1;
+}
+
+.track-note {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+
+.chart-heading > span {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-chart.track {
+  height: 110px;
 }
 
 .map-readout {
@@ -958,7 +995,7 @@ button {
 .map-widget {
   position: relative;
   width: 100%;
-  min-height: min(68svh, 560px);
+  height: min(44svh, 420px);
   background: #000;
 }
 
@@ -1174,7 +1211,7 @@ button {
   text-align: right;
 }
 
-.sound-clear {
+.small-button {
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.42);

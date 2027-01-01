@@ -10,24 +10,28 @@ import {
   noteName,
   unitToHz,
 } from "../lib/sound-analysis.js";
+import {
+  CHART_LINE as LINE,
+  clampUnit,
+  drawXTick,
+  drawYTick,
+  preparePlot,
+  strokeLine,
+} from "../lib/plot.js";
 import { useFrameLoop } from "../lib/use-frame-loop.js";
+import PlotCanvas from "./PlotCanvas.jsx";
 import RecordButton from "./RecordButton.jsx";
 import { formatClock } from "./SoundSection.jsx";
 
-const MARGIN = { top: 8, right: 10, bottom: 22, left: 38 };
 const HZ_TICKS = [100, 200, 500, 1000, 2000, 5000, 10000];
 const DB_TICKS = [-100, -80, -60, -40, -20, 0];
 const TIME_STEPS = [0.5, 1, 2, 5, 10, 15];
-const INK = "rgba(255, 255, 255, 0.65)";
-const GRID = "rgba(255, 255, 255, 0.12)";
-const LINE = "#4dd6c6";
 const MAX_LINE = "rgba(255, 255, 255, 0.45)";
 
 // One hue, dark to light: brighter always means louder.
 const RAMP = ["#050b10", "#0b3b3c", "#14726c", "#2fb3a5", "#8ff0e2", "#f2fffc"];
 const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)));
 
-const clampUnit = (value) => Math.min(1, Math.max(0, value));
 const dbToUnit = (level) => clampUnit((level - MIN_DB) / (MAX_DB - MIN_DB));
 const hzLabel = (hz) => (hz >= 1000 ? `${hz / 1000}k` : String(hz));
 
@@ -37,53 +41,6 @@ function rampColor(unit) {
   return RAMP_RGB[index].map(
     (low, channel) => low + (RAMP_RGB[index + 1][channel] - low) * (position - index),
   );
-}
-
-/** Size the canvas to its box and the screen's pixels; returns the plot area. */
-function preparePlot(canvas) {
-  const scale = window.devicePixelRatio || 1;
-  const { clientWidth, clientHeight } = canvas;
-  const width = Math.round(clientWidth * scale);
-  const height = Math.round(clientHeight * scale);
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const context = canvas.getContext("2d");
-  context.setTransform(scale, 0, 0, scale, 0, 0);
-  context.clearRect(0, 0, clientWidth, clientHeight);
-  context.font = "11px ui-sans-serif, system-ui, -apple-system, sans-serif";
-  context.lineWidth = 1;
-  return {
-    context,
-    left: MARGIN.left,
-    top: MARGIN.top,
-    width: clientWidth - MARGIN.left - MARGIN.right,
-    height: clientHeight - MARGIN.top - MARGIN.bottom,
-  };
-}
-
-function strokeLine(context, color, x1, y1, x2, y2) {
-  context.strokeStyle = color;
-  context.beginPath();
-  context.moveTo(x1, y1);
-  context.lineTo(x2, y2);
-  context.stroke();
-}
-
-function drawYTick({ context, left, width }, y, text) {
-  strokeLine(context, GRID, left, y, left + width, y);
-  context.fillStyle = INK;
-  context.textAlign = "right";
-  context.textBaseline = "middle";
-  context.fillText(text, left - 6, y);
-}
-
-function drawXTick({ context, left, top, width, height }, unit, text) {
-  context.fillStyle = INK;
-  context.textAlign = unit > 0.97 ? "right" : "center";
-  context.textBaseline = "top";
-  context.fillText(text, left + unit * width, top + height + 6);
 }
 
 /** Time shown on the x-axis: the full span while recording, then the actual length. */
@@ -182,34 +139,8 @@ function drawSpectrum(canvas, recorder, levels, selection) {
   }
 }
 
-/** Pointer position inside the plot, each axis 0..1. */
-function plotPosition(event) {
-  const box = event.currentTarget.getBoundingClientRect();
-  return {
-    x: clampUnit((event.clientX - box.left - MARGIN.left) / (box.width - MARGIN.left - MARGIN.right)),
-    y: clampUnit((event.clientY - box.top - MARGIN.top) / (box.height - MARGIN.top - MARGIN.bottom)),
-  };
-}
-
 const frameAt = (recorder, seconds) =>
   Math.min(recorder.frameCount - 1, Math.floor((seconds * 1000) / FRAME_MS));
-
-/** Press or drag to inspect; `onPick` gets the position within the plot. */
-function PlotCanvas({ canvasRef, className, label, onPick }) {
-  const pick = (event) => {
-    if (event.type === "pointerdown" || event.buttons > 0) onPick(plotPosition(event));
-  };
-  return (
-    <canvas
-      className={className}
-      ref={canvasRef}
-      role="img"
-      aria-label={label}
-      onPointerDown={pick}
-      onPointerMove={pick}
-    />
-  );
-}
 
 export default function SoundView({ recorder, sound, permission, onStart, onStop, onClose }) {
   const heatRef = useRef(null);
@@ -283,7 +214,7 @@ export default function SoundView({ recorder, sound, permission, onStart, onStop
           <strong>{`${formatClock(sound.seconds)} / ${formatClock(MAX_SECONDS)}`}</strong>
           <span className="sound-readout">{readout}</span>
           {hasData && selection && (
-            <button className="sound-clear" type="button" onClick={() => setSelection(null)}>
+            <button className="small-button" type="button" onClick={() => setSelection(null)}>
               Clear
             </button>
           )}

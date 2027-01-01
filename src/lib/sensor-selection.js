@@ -1,4 +1,4 @@
-const STORAGE_KEY = "sensor-reader:sensors";
+import { readStored, writeStored } from "./storage.js";
 
 export const SENSOR_KEYS = [
   "motion",
@@ -9,20 +9,10 @@ export const SENSOR_KEYS = [
   "wakeLock",
 ];
 
-/** Sensors chosen last time. Storage can be blocked, so failures mean "none". */
+/** Sensors chosen last time. */
 export function loadSelection() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return SENSOR_KEYS.filter((key) => saved?.includes(key));
-  } catch {
-    return [];
-  }
+  const saved = readStored("sensors");
+  return Array.isArray(saved) ? SENSOR_KEYS.filter((key) => saved.includes(key)) : [];
 }
 
-export function saveSelection(keys) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
-  } catch {
-    // Only the convenience of remembering is lost.
-  }
-}
+export const saveSelection = (keys) => writeStored("sensors", keys);

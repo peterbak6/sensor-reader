@@ -41,7 +41,7 @@ export function shortestDegreeDelta(from, to) {
 }
 
 /** "Up" in device axes: x right, y towards the top edge, z out of the screen. */
-function upDirection(beta, gamma) {
+export function upDirection(beta, gamma) {
   const b = beta * RAD;
   const g = gamma * RAD;
   return {
@@ -49,6 +49,34 @@ function upDirection(beta, gamma) {
     y: Math.sin(b),
     z: Math.cos(b) * Math.cos(g),
   };
+}
+
+/** The beta and gamma that belong to an "up" direction. */
+export function anglesFromUp(up) {
+  return {
+    beta: Math.asin(Math.max(-1, Math.min(1, up.y))) / RAD,
+    gamma: Math.atan2(-up.x, up.z) / RAD,
+  };
+}
+
+/**
+ * Beta and gamma measured from a chosen zero instead of from flat.
+ * Turns everything by the shortest rotation that brings `zero` straight up;
+ * subtracting the angles would only be right for small tilts.
+ * @param {{x:number,y:number,z:number}|null} zero - unit "up" vector
+ */
+export function relativeAngles(beta, gamma, zero) {
+  if (!zero || !isNumber(beta) || !isNumber(gamma)) return { beta, gamma };
+  const up = upDirection(beta, gamma);
+  // Rotation axis zero × (0, 0, 1) lies in the screen plane.
+  const axis = { x: zero.y, y: -zero.x };
+  const cross = { x: axis.y * up.z, y: -axis.x * up.z, z: axis.x * up.y - axis.y * up.x };
+  const scale = (axis.x * up.x + axis.y * up.y) / (1 + zero.z);
+  return anglesFromUp({
+    x: zero.z * up.x + cross.x + axis.x * scale,
+    y: zero.z * up.y + cross.y + axis.y * scale,
+    z: zero.z * up.z + cross.z,
+  });
 }
 
 /** True angle between the phone and flat, 0-180 degrees; null without a reading. */

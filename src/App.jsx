@@ -6,7 +6,8 @@ import {
   MapActionIcon,
   MenuIcon,
 } from "./components/Icons.jsx";
-import { CompassView, LevelView, MapView } from "./components/InstrumentViews.jsx";
+import { CompassView, LevelView } from "./components/InstrumentViews.jsx";
+import MapView from "./components/MapView.jsx";
 import StartScreen from "./components/StartScreen.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import SensorTable from "./components/SensorTable.jsx";
@@ -20,6 +21,7 @@ import {
 } from "./lib/sound-recorder.js";
 import { isCameraSupported, requestCameraPermission } from "./lib/camera.js";
 import { loadSelection, saveSelection } from "./lib/sensor-selection.js";
+import { GpsTrack } from "./lib/gps-track.js";
 import {
   buildFilterParamsForNoiseReduction,
   buildNoiseReductionSettings,
@@ -76,6 +78,8 @@ export default function App() {
 
   const activeInstrumentRef = useRef(null);
   const watchIdRef = useRef(null);
+  const trackRef = useRef(null);
+  if (!trackRef.current) trackRef.current = new GpsTrack();
   const listenersRef = useRef({ motion: [], orientation: [] });
   const motionListeningRef = useRef(false);
   const orientationListeningRef = useRef(false);
@@ -514,6 +518,7 @@ export default function App() {
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
         setPermission("geolocation", "granted");
+        trackRef.current.add(position);
         updateReading((current) => ({
           ...current,
           location: {
@@ -767,6 +772,7 @@ export default function App() {
     return (
       <MapView
         location={reading.location}
+        track={trackRef.current}
         onClose={() => setActiveInstrument(null)}
       />
     );
