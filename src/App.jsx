@@ -12,6 +12,7 @@ import StartScreen from "./components/StartScreen.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import SensorTable from "./components/SensorTable.jsx";
 import ColorSection from "./components/ColorSection.jsx";
+import DebugSection from "./components/DebugSection.jsx";
 import SoundSection from "./components/SoundSection.jsx";
 import SoundView from "./components/SoundView.jsx";
 import {
@@ -22,6 +23,8 @@ import {
 import { isCameraSupported, requestCameraPermission } from "./lib/camera.js";
 import { loadSelection, saveSelection } from "./lib/sensor-selection.js";
 import { GpsTrack } from "./lib/gps-track.js";
+import { MAX_RECORDED_SAMPLES, buildExport, takeSample } from "./lib/export-json.js";
+import { readStored, writeStored } from "./lib/storage.js";
 import {
   buildFilterParamsForNoiseReduction,
   buildNoiseReductionSettings,
@@ -70,7 +73,11 @@ export default function App() {
     initialReadingFor(DEFAULT_PARAMS, DEFAULT_NOISE_REDUCTION),
   );
 
-  const [capturedColor, setCapturedColor] = useState(null);
+  const [colors, setColors] = useState(() => readStored("palette") ?? []);
+  // { startedAt, stoppedAt, samples }; samples grow in place, the count redraws.
+  const recordingRef = useRef(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [, setSampleCount] = useState(0);
   const [rawMicrophone, setRawMicrophone] = useState(true);
   const recorderRef = useRef(null);
   if (!recorderRef.current) recorderRef.current = new SoundRecorder(handleSoundChange);
@@ -107,6 +114,26 @@ export default function App() {
   useEffect(() => () => recorderRef.current.stop(), []);
 
   useEffect(() => saveSelection(selectedSensors), [selectedSensors]);
+
+  // Colors are remembered, their pictures are not: too large for this storage.
+  useEffect(() => {
+    writeStored("palette", colors.map(({ still, ...color }) => color));
+  }, [colors]);
+
+  const readingRef = useRef(reading);
+  readingRef.current = reading;
+
+  // A steady clock, so all sensors share the same moments in the recording.
+  useEffect(() => {
+    if (!isRecording) return undefined;
+    const timer = setInterval(() => {
+      const { samples } = recordingRef.current;
+      samples.push(takeSample(readingRef.current));
+      setSampleCount(samples.length);
+      if (samples.length >= MAX_RECORDED_SAMPLES) stopRecording();
+    }, 1000 / displayFps);
+    return () => clearInterval(timer);
+  }, [isRecording, displayFps]);
 
   // The browser drops the wake lock whenever the page is hidden.
   useEffect(() => {
@@ -579,6 +606,18 @@ export default function App() {
     return withDevice("camera", "Camera", isCameraSupported, action);
   }
 
+  function startRecording() {
+    const samples = [takeSample(reading)];
+    recordingRef.current = { startedAt: samples[0].timestamp, stoppedAt: null, samples };
+    setSampleCount(1);
+    setIsRecording(true);
+  }
+
+  function stopRecording() {
+    recordingRef.current.stoppedAt = new Date().toISOString();
+    setIsRecording(false);
+  }
+
   function startSound() {
     return withMicrophone(() => recorderRef.current.start(rawMicrophone));
   }
@@ -896,15 +935,29 @@ export default function App() {
         />
         <ColorSection
           key={cameraSession}
-          captured={capturedColor}
-          onCapture={setCapturedColor}
+          colors={colors}
+          onColorsChange={setColors}
           withCamera={withCamera}
         />
 
-        <details className="debug-details">
-          <summary>Debug JSON</summary>
-          <pre className="json-output">{JSON.stringify(reading, null, 2)}</pre>
-        </details>
+        <DebugSection
+          reading={reading}
+          recording={recordingRef.current}
+          isRecording={isRecording}
+          rate={displayFps}
+          colorCount={colors.length}
+          soundSeconds={sound.seconds}
+          onStart={startRecording}
+          onStop={stopRecording}
+          buildText={() =>
+            buildExport({
+              reading,
+              recording: recordingRef.current,
+              colors,
+              recorder: recorderRef.current,
+            })
+          }
+        />
       </section>
     </main>
   );

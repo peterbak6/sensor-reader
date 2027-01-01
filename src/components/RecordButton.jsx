@@ -1,7 +1,7 @@
 import React from "react";
 
 /** Red dot to start, white square to stop. */
-export default function RecordButton({ status, onStart, onStop }) {
+export default function RecordButton({ status, label = "sound", onStart, onStop }) {
   const recording = status === "recording";
   return (
     <button
@@ -9,7 +9,7 @@ export default function RecordButton({ status, onStart, onStop }) {
       type="button"
       onClick={recording ? onStop : onStart}
       disabled={status === "requesting"}
-      aria-label={recording ? "Stop recording" : "Start recording"}
+      aria-label={`${recording ? "Stop" : "Start"} recording ${label}`}
     >
       <span />
     </button>

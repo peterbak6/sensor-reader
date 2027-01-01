@@ -1184,6 +1184,51 @@ button {
   user-select: text;
 }
 
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.copy-row > span {
+  flex: 1;
+}
+
+.small-button {
+  flex: 0 0 auto;
+}
+
+.palette {
+  display: grid;
+  gap: 10px;
+}
+
+.palette-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.palette-colors button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.palette-colors button[aria-pressed="true"] {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.palette-colors button:disabled {
+  cursor: default;
+}
+
 .sensor-note {
   margin: 0;
 }

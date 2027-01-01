@@ -26,20 +26,26 @@ function TargetSlider({ label, value, onChange }) {
 }
 
 /**
- * Camera color meter. `captured` ({ rgb, target, still }) is kept by the parent,
- * so the last measurement survives opening another widget.
+ * Camera color meter with a palette of captured colors. The parent keeps the
+ * palette: { id, rgb, target, capturedAt, still }, where `still` (the picture)
+ * is missing for colors from before the last reload.
  * `withCamera(action)` runs the action and handles permission errors.
  */
-export default function ColorSection({ captured, onCapture, withCamera }) {
+export default function ColorSection({ colors, onColorsChange, withCamera }) {
   const [status, setStatus] = useState("off"); // off | starting | live
-  const [target, setTarget] = useState(captured?.target ?? DEFAULT_TARGET);
-  const [rgb, setRgb] = useState(captured?.rgb ?? null);
+  const [selectedId, setSelectedId] = useState(colors.at(-1)?.id ?? null);
+  const [target, setTarget] = useState(colors.at(-1)?.target ?? DEFAULT_TARGET);
+  const [liveRgb, setLiveRgb] = useState(null);
   const videoRef = useRef(null);
   const stillRef = useRef(null);
   const streamRef = useRef(null);
   const mountedRef = useRef(false);
   const elapsedRef = useRef(0);
   const live = status === "live";
+  const isOff = status === "off";
+  const selected = isOff ? colors.find((color) => color.id === selectedId) : null;
+  const still = selected?.still;
+  const rgb = isOff ? selected?.rgb : liveRgb;
 
   function turnOff() {
     closeCamera(streamRef.current);
@@ -49,15 +55,19 @@ export default function ColorSection({ captured, onCapture, withCamera }) {
 
   useEffect(() => {
     mountedRef.current = true;
-    if (captured) copyStill(captured.still, stillRef.current);
     return () => {
       mountedRef.current = false;
       turnOff();
     };
   }, []);
 
+  useEffect(() => {
+    if (still) copyStill(still, stillRef.current);
+  }, [still]);
+
   function start() {
     setStatus("starting");
+    setLiveRgb(null);
     withCamera(async () => {
       try {
         const stream = await openCamera();
@@ -78,27 +88,51 @@ export default function ColorSection({ captured, onCapture, withCamera }) {
     });
   }
 
-  /** Keep this picture and its color, and switch the camera off. */
+  /** Add this color and its picture to the palette, and switch the camera off. */
   function capture() {
     const color = measureTarget(videoRef.current, target);
     if (color) {
-      copyStill(videoRef.current, stillRef.current);
-      const still = document.createElement("canvas");
-      copyStill(stillRef.current, still);
-      setRgb(color);
-      onCapture({ rgb: color, target, still });
+      const picture = document.createElement("canvas");
+      copyStill(videoRef.current, picture);
+      const now = new Date();
+      const id = now.getTime();
+      onColorsChange([
+        ...colors,
+        { id, rgb: color, target, capturedAt: now.toISOString(), still: picture },
+      ]);
+      setSelectedId(id);
     }
     turnOff();
     setStatus("off");
   }
 
+  function select(color) {
+    setSelectedId(color.id);
+    setTarget(color.target);
+  }
+
+  function removeSelected() {
+    const index = colors.indexOf(selected);
+    const rest = colors.filter((color) => color !== selected);
+    onColorsChange(rest);
+    const next = rest[Math.min(index, rest.length - 1)];
+    if (next) select(next);
+    else setSelectedId(null);
+  }
+
+  function clearPalette() {
+    if (!window.confirm("Remove all colors from the palette?")) return;
+    onColorsChange([]);
+    setSelectedId(null);
+  }
+
   // Leaving the browser must not keep the camera on.
-  const captureRef = useRef(capture);
-  captureRef.current = capture;
   useEffect(() => {
     if (!live) return undefined;
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") captureRef.current();
+      if (document.visibilityState !== "hidden") return;
+      turnOff();
+      setStatus("off");
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
@@ -110,17 +144,16 @@ export default function ColorSection({ captured, onCapture, withCamera }) {
     if (elapsedRef.current < MEASURE_EVERY_MS) return;
     elapsedRef.current = 0;
     const color = measureTarget(videoRef.current, target);
-    if (color) setRgb(color);
+    if (color) setLiveRgb(color);
   });
 
   /** On a captured picture, resizing the target measures that picture again. */
   function resize(patch) {
     const next = { ...target, ...patch };
     setTarget(next);
-    if (!live && captured) {
-      const color = measureTarget(captured.still, next);
-      setRgb(color);
-      onCapture({ ...captured, rgb: color, target: next });
+    if (still) {
+      const changed = { ...selected, rgb: measureTarget(still, next), target: next };
+      onColorsChange(colors.map((color) => (color === selected ? changed : color)));
     }
   }
 
@@ -158,9 +191,17 @@ export default function ColorSection({ captured, onCapture, withCamera }) {
       <div className="color-meter">
         <div className="camera-window">
           <video ref={videoRef} hidden={!live} playsInline muted aria-label="Camera" />
-          <canvas ref={stillRef} hidden={live || !captured} aria-label="Captured picture" />
-          {!live && !captured && <p>{status === "starting" ? "Starting camera" : "Camera is off"}</p>}
-          {(live || captured) && (
+          <canvas ref={stillRef} hidden={!still} aria-label="Captured picture" />
+          {!live && !still && (
+            <p>
+              {status === "starting"
+                ? "Starting camera"
+                : selected
+                  ? "Picture not kept"
+                  : "Camera is off"}
+            </p>
+          )}
+          {(live || still) && (
             <span
               className="camera-target"
               style={{ width: `${target.width * 100}%`, height: `${target.height * 100}%` }}
@@ -182,6 +223,40 @@ export default function ColorSection({ captured, onCapture, withCamera }) {
           ))}
         </dl>
       </div>
+      {colors.length > 0 && (
+        <div className="palette">
+          <div className="palette-colors">
+            {colors.map((color) => (
+              <button
+                type="button"
+                key={color.id}
+                style={{ background: rgbToHex(color.rgb) }}
+                onClick={() => select(color)}
+                disabled={!isOff}
+                aria-pressed={color === selected}
+                aria-label={`Show ${rgbToHex(color.rgb)}`}
+              />
+            ))}
+          </div>
+          {isOff && (
+            <div className="copy-row">
+              <span>
+                {selected
+                  ? `Captured ${new Date(selected.capturedAt).toLocaleString()}`
+                  : "Tap a color to see its values."}
+              </span>
+              {selected && (
+                <button className="small-button" type="button" onClick={removeSelected}>
+                  Remove
+                </button>
+              )}
+              <button className="small-button" type="button" onClick={clearPalette}>
+                Clear all
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <p className="settings-note sensor-note">
         Color as the camera shows it, not the true color in nature: the light, the exposure and
         the phone&apos;s image processing all change it.

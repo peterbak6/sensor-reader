@@ -57,6 +57,8 @@ export class SoundRecorder {
 
   _clear() {
     this.frameCount = 0;
+    this.measures = []; // loudness, peak, tone, brightness of every frame
+    this.startedAt = null;
     this.maxLevels.fill(MIN_DB);
     this.current = EMPTY;
     this.max = EMPTY;
@@ -143,6 +145,7 @@ export class SoundRecorder {
       // The clock starts once the window is filled with real samples.
       if (this._samples[0] === 0) return;
       this._startedAt = performance.now();
+      this.startedAt = new Date().toISOString();
     }
     this._analyser.getFloatFrequencyData(this._spectrum);
 
@@ -160,6 +163,7 @@ export class SoundRecorder {
         if (level > this.maxLevels[band]) this.maxLevels[band] = level;
       });
       this._summarize(measure(this._samples, this._spectrum, sampleRate));
+      while (this.measures.length < end) this.measures.push(this.current);
       this._emit();
     }
     if (due >= MAX_FRAMES) this.stop();
